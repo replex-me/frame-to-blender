@@ -129,6 +129,22 @@ def observations(job, run):
                     and state in ("visible", "contour")
                 ):
                     raise ValueError(f"잘못된 관측: {path}, {joint}")
+        upright = row.get("torso_upright", {})
+        if not isinstance(upright, dict) or any(
+            who not in row["actors"] or value is not True
+            for who, value in upright.items()
+        ):
+            raise ValueError(f"직립 관측의 인물 또는 값 확인 필요: {path}")
+        for link in row.get("links", []):
+            if "torso_order" in link:
+                pair = link["torso_order"]
+                if (
+                    not isinstance(pair, list)
+                    or len(pair) != 2
+                    or any(type(who) is not int or str(who) not in row["actors"] for who in pair)
+                    or pair[0] == pair[1]
+                ):
+                    raise ValueError(f"몸통의 앞뒤 인물 확인 필요: {path}")
         pages[i] = row
     missing = sorted(set(needed(job)) - pages.keys())
     if missing:
@@ -141,7 +157,7 @@ def observations(job, run):
         if (
             right.get("cut")
             or set(left["actors"]) != set(right["actors"])
-            or any(left.get(k) != right.get(k) for k in ("floor_contacts", "links"))
+            or any(left.get(k) != right.get(k) for k in ("floor_contacts", "links", "torso_upright"))
         ):
             raise ValueError(f"전환 또는 접촉 변화: {lo + 1}~{hi - 1} 직접 판독 필요")
         for i in range(lo + 1, hi):
@@ -157,7 +173,7 @@ def observations(job, run):
                     for j in a.keys() & b.keys()
                 }
             pages[i] = dict(frame=i, actors=actors, interpolated=True)
-            for field in ("facing", "head_facing", "floor_contacts", "links"):
+            for field in ("facing", "head_facing", "floor_contacts", "links", "torso_upright"):
                 if field in left and left[field] == right.get(field):
                     pages[i][field] = left[field]
     return [pages[i] for i in range(job["frames"])], direct

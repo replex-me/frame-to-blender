@@ -580,6 +580,7 @@ def refine(notes, data, from_frame=None):
                 observed_floor(row),
                 row.get("seated_support", {}).get(who),
                 row.get("toe_outlines", {}).get(who, []),
+                row.get("torso_upright", {}).get(who, False),
             )
             rays = base - origin
             rays /= np.maximum(np.linalg.norm(rays, axis=1, keepdims=True), 1e-9)

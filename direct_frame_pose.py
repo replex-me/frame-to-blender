@@ -497,6 +497,24 @@ def torso_alignment(poses):
     return pelvis[..., [0, 2]].swapaxes(-1, -2) @ rib_frame(poses)
 
 
+def upright_torso_excess(poses):
+    """Allow ordinary sway while penalizing marked trunks that bend deeply."""
+    trunk = poses[..., 8, :] - poses[..., 0, :]
+    length = np.maximum(np.linalg.norm(trunk, axis=-1), 1e-8)
+    rise = trunk[..., 2] / length
+    spread = np.linalg.norm(trunk[..., :2], axis=-1) / length
+    return np.stack((
+        np.maximum(0., spread - np.sin(np.deg2rad(15.))),
+        np.maximum(0., -rise),
+    ), axis=-1)
+
+
+def torso_order_excess(front, rear, view_axis):
+    """Compare the chest and waist depths without ordering the limbs."""
+    crossing = (front[..., [8, A.WAIST], :] - rear[..., [8, A.WAIST], :]) @ view_axis
+    return np.maximum(0., crossing + 2 * A.JOINT_RADIUS)
+
+
 def partial_limb_residual(projected, depths, edge, inward, radius_focal):
     """Match a visible strip of skin without assigning either tip to a joint."""
     start = projected[:, :1]
@@ -552,6 +570,7 @@ def pose_objective(
     observed_floor=False,
     seated_support=None,
     toe_outlines=(),
+    torso_upright=False,
 ):
     ids = np.flatnonzero(statuses)
     if not len(ids) and previous is None and not (occlusions or landmark_bounds):
@@ -828,6 +847,8 @@ def pose_objective(
                 )
                 distal_weight = np.where(statuses[surface_ids] == 1, 5.0, 18.0)
                 residuals.append((change * distal_weight[:, None]).reshape(len(params), -1))
+        if torso_upright:
+            residuals.append(upright_torso_excess(poses) * 110)
         return np.concatenate(residuals, axis=1)
 
     return evaluate, pixels
@@ -1079,10 +1100,19 @@ def fit_together(
     flat_palms, inferred_sites = [], []
     inferred_hands = []
     missing_outlines = []
+    torso_orders = []
+    actor_indices = {actor: i for i, actor in enumerate(actor_ids)}
     for link in links:
         if "heads" in link:
             a, b = (actor_ids.index(actor) for actor in link["heads"])
             heads.append((a, b, np.asarray(link["xy"])))
+        elif "torso_order" in link:
+            front, rear = link["torso_order"]
+            if front == rear or front not in actor_indices or rear not in actor_indices:
+                raise ValueError("몸통 앞뒤 순서는 서로 다른 두 사람을 가리켜야 합니다.")
+            a, b = actor_indices[front], actor_indices[rear]
+            if a in bases and b in bases:
+                torso_orders.append((a, b))
         elif "torso_overlap" in link:
             front, rear = (actor_ids.index(actor) for actor in link["torso_overlap"])
             pixels = link["xy"]
@@ -1281,6 +1311,7 @@ def fit_together(
         {a for pair in hands for a, j in pair}
         | {v for a, j, b, k, reach in inferred_hands for v in (a, b)}
         | {actor for front, w, rear, v in overlaps for actor in (front, rear)}
+        | {actor for pair in torso_orders for actor in pair}
         | {actor for actor, site, pixel, normal in missing_outlines}
         | {a for edges, xy in touches for a, ids, weights in edges}
         | {v for a, b, xy in heads for v in (a, b)}
@@ -1313,6 +1344,8 @@ def fit_together(
         for actor, site, pixel, normal in missing_outlines:
             gap = (pixel - objectives[actor][1](site @ poses[actor])) @ normal
             residuals.append(np.maximum(0, gap)[:, None] / 15)
+        for front, rear in torso_orders:
+            residuals.append(torso_order_excess(poses[front], poses[rear], axes[:, 1]) * 240)
         for front, w, rear, v in overlaps:
             crossing = (w @ poses[front] - v @ poses[rear]) @ axes[:, 1]
             residuals.append((np.maximum(0, crossing) * 200)[:, None])
@@ -1621,6 +1654,7 @@ def build(baseline, observations, output, previous=None, video=None):
                 stage_camera.observed_floor(row),
                 row.get("seated_support", {}).get(str(actor)),
                 row.get("toe_outlines", {}).get(str(actor), []),
+                row.get("torso_upright", {}).get(str(actor), False),
             )
             initial = minimize(
                 lambda params: objective(params, articulate(base, params)), PARAMETERS
@@ -1651,6 +1685,7 @@ def build(baseline, observations, output, previous=None, video=None):
                 stage_camera.observed_floor(row),
                 row.get("seated_support", {}).get(str(actor)),
                 row.get("toe_outlines", {}).get(str(actor), []),
+                row.get("torso_upright", {}).get(str(actor), False),
             )
         links = row.get("links", [])
         visible_limbs = row.get("visible_limbs", [])

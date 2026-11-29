@@ -37,3 +37,15 @@ class SamplingTests(unittest.TestCase):
     def test_full_read_cannot_skip(self):
         with self.assertRaises(ValueError):
             observations(dict(self.job, stride=1), self.run)
+
+    def test_upright_change_requires_direct_intermediate_frame(self):
+        self.record(0, torso_upright={"0": True})
+        with self.assertRaises(ValueError):
+            observations(self.job, self.run)
+        self.record(2, torso_upright={"0": True})
+        self.assertEqual(observations(self.job, self.run)[0][1]["torso_upright"], {"0": True})
+
+    def test_torso_order_requires_two_distinct_people_in_frame(self):
+        self.record(0, links=[{"torso_order": [0, 1]}])
+        with self.assertRaisesRegex(ValueError, "몸통"):
+            observations(self.job, self.run)
