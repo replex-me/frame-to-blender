@@ -288,6 +288,7 @@ def fit(job, run):
     from refine_direct_depth import refine
     from trajectories import reconcile
     from screenfit import refine_pixels
+    from lower_body import correct_lower_body
     from export_blender import build as export
 
     pages, direct = observations(job, run)
@@ -307,6 +308,7 @@ def fit(job, run):
         )
         with np.load(tmp / "first.npz") as initial:
             data = refine_pixels(refine(notes, reconcile(dict(initial), pages)), pages)
+        data = correct_lower_body(data, pages)
         sampled = np.isin(np.arange(len(pages)), direct)
         data["direct_frame"] = sampled
         data["status"][~sampled] = 0

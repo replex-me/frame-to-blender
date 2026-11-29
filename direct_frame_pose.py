@@ -124,6 +124,55 @@ def size_torso_from_support(rest, pages, actor, camera):
     return scaled
 
 
+def balance_trunk_and_legs(rest, pages, actor):
+    """Match the observed trunk-to-leg ratio without rescaling the camera reference shin."""
+    shares = []
+    for row in pages:
+        who = str(actor)
+        if row.get("interpolated"):
+            continue
+        marks = row["actors"].get(who, {})
+        excluded = {str(j) for field in ("machine_proposals", "interpolated_landmarks")
+                    for j in row.get(field, {}).get(who, ())}
+        points = {int(j): np.asarray(p[:2]) for j, p in marks.items() if j not in excluded}
+        if not {0, 9} <= points.keys():
+            continue
+        trunk = points[0] - points[9]
+        trunk_length = np.linalg.norm(trunk)
+        if trunk_length < 1 or trunk[1] < .95 * trunk_length:
+            continue
+        legs = []
+        for hip, knee, ankle in ((1, 2, 3), (4, 5, 6)):
+            if not {hip, knee, ankle} <= points.keys():
+                continue
+            thigh = points[knee] - points[hip]
+            shin = points[ankle] - points[knee]
+            axis = points[ankle] - points[hip]
+            length = np.linalg.norm(axis)
+            if (min(thigh[1], shin[1]) > 0 and axis[1] >= .95 * length and
+                    thigh @ shin >= .95 * np.linalg.norm(thigh) * np.linalg.norm(shin)):
+                legs.append(length)
+        if legs:
+            # The more extended visible leg is less shortened by projection.
+            length = max(legs)
+            shares.append(length / (length + trunk_length))
+    if len(shares) < 8:
+        return rest
+    leg_height = rest[0, 2] - np.mean(rest[[3, 6], 2])
+    trunk_height = rest[9, 2] - rest[0, 2]
+    share = np.median(shares)
+    # The supported shin sets the metric scale of the stage camera. Keep that
+    # reference fixed when sizing the torso from the independently read ratio.
+    target_trunk = leg_height * (1 - share) / share
+    result = rest.copy()
+    trunk = [A.WAIST, 7, A.STERNUM, 8, *A.CLAV, *A.RIB, A.CHEST, 9, 11, 14]
+    result[trunk, 2] = rest[0, 2] + (rest[trunk, 2] - rest[0, 2]) * (target_trunk / trunk_height)
+    for root, ends in ((9, [10, *A.EARS, A.NOSE]), (11, [12, 13, *A.PALMS[0]]),
+                       (14, [15, 16, *A.PALMS[1]])):
+        result[ends] += result[root] - rest[root]
+    return result
+
+
 def stage_basis(pages, frames, cuts, camera, templates, video, preceding):
     """Use the same change of world coordinates for every frame within a shot."""
     count = len(frames)
@@ -1518,6 +1567,8 @@ def build(baseline, observations, output, previous=None, video=None):
         calibrated["size"] = size
         for actor, rest in new_templates.items():
             templates[actor] = size_torso_from_support(rest, pages, actor, calibrated)
+    for actor in new_templates:
+        templates[actor] = balance_trunk_and_legs(templates[actor], notes["pages"], actor)
     rotation[fixed] = metadata["camera_axes"][fixed] @ baseline_axes[fixed].transpose(0, 2, 1)
     displacement = metadata["camera_origin"][fixed] - (rotation[fixed] @ baseline_origin[fixed, :, None])[:, :, 0]
     shifts[fixed], offset[fixed] = displacement[:, :2], -displacement[:, 2]
