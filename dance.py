@@ -87,6 +87,11 @@ def next_frames(job, run, count, start, comparison=False):
     selected = [
         i for i in indices if start is not None or not pagefile(run, i).exists()
     ][:count]
+    if comparison:
+        from review_integrity import observation_boundaries, read_pages
+
+        all_pages = read_pages(run, job["frames"])
+        boundaries = observation_boundaries(all_pages)
     cap = cv2.VideoCapture(str(run / "comparison.mp4") if comparison else job["video"])
     cache = run / ("comparisons" if comparison else "views")
     cache.mkdir(exist_ok=True)
@@ -97,7 +102,41 @@ def next_frames(job, run, count, start, comparison=False):
         if not ok or not cv2.imwrite(str(path), image):
             raise OSError(f"프레임 {i} 추출 실패")
         print(path)
+        if comparison:
+            from review_integrity import prepare_review
+
+            form = prepare_review(run, i, all_pages, boundaries)
+            if form:
+                print(form)
     cap.release()
+    if comparison and selected:
+        # Include neighboring images for the transition into and out of the
+        # requested range. The comparison movie has a constant, rational frame rate.
+        lo = max(0, selected[0] - 1)
+        hi = min(job["frames"], selected[-1] + 2)
+        clip = cache / f"{lo:08}-{hi-1:08}.mp4"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-ss",
+                f"{float(Fraction(lo) / Fraction(job['fps'])):.9f}",
+                "-i",
+                str(run / "comparison.mp4"),
+                "-frames:v",
+                str(hi - lo),
+                "-an",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                str(clip),
+            ],
+            check=True,
+        )
+        print(clip)
     if not selected:
         print("예약된 판독 완료. fit을 실행하세요.")
 
@@ -141,7 +180,10 @@ def observations(job, run):
                 if (
                     not isinstance(pair, list)
                     or len(pair) != 2
-                    or any(type(who) is not int or str(who) not in row["actors"] for who in pair)
+                    or any(
+                        type(who) is not int or str(who) not in row["actors"]
+                        for who in pair
+                    )
                     or pair[0] == pair[1]
                 ):
                     raise ValueError(f"몸통의 앞뒤 인물 확인 필요: {path}")
@@ -157,7 +199,10 @@ def observations(job, run):
         if (
             right.get("cut")
             or set(left["actors"]) != set(right["actors"])
-            or any(left.get(k) != right.get(k) for k in ("floor_contacts", "links", "torso_upright"))
+            or any(
+                left.get(k) != right.get(k)
+                for k in ("floor_contacts", "links", "torso_upright")
+            )
         ):
             raise ValueError(f"전환 또는 접촉 변화: {lo + 1}~{hi - 1} 직접 판독 필요")
         for i in range(lo + 1, hi):
@@ -173,7 +218,13 @@ def observations(job, run):
                     for j in a.keys() & b.keys()
                 }
             pages[i] = dict(frame=i, actors=actors, interpolated=True)
-            for field in ("facing", "head_facing", "floor_contacts", "links", "torso_upright"):
+            for field in (
+                "facing",
+                "head_facing",
+                "floor_contacts",
+                "links",
+                "torso_upright",
+            ):
                 if field in left and left[field] == right.get(field):
                     pages[i][field] = left[field]
     return [pages[i] for i in range(job["frames"])], direct
@@ -288,7 +339,10 @@ def fit(job, run):
     from refine_direct_depth import refine
     from trajectories import reconcile
     from screenfit import refine_pixels
+    from source_flow import image_motion
+    from articulated_tracks import fit_articulated_tracks
     from lower_body import correct_lower_body
+    from motion_audit import save_audit
     from export_blender import build as export
 
     pages, direct = observations(job, run)
@@ -327,11 +381,24 @@ def fit(job, run):
                     keep = [j for j in joints if data["status"][i, a, j]]
                     origin[i, a, keep] = value
         data["landmark_origin"] = origin
+        data["source_flow_px"] = image_motion(job["video"], data)
+        data = fit_articulated_tracks(data, pages)
+        save_audit(tmp, data, pages)
         np.savez_compressed(tmp / "motion.npz", **data)
         export(tmp / "motion.npz", tmp / "motion.blend")
         preview(job, data, tmp / "comparison.mp4")
-        for name in ("motion.npz", "comparison.mp4", "motion.blend"):
+        for name in (
+            "motion.npz",
+            "comparison.mp4",
+            "motion.blend",
+            "motion-audit.json",
+            "motion-audit.npz",
+        ):
             (tmp / name).replace(run / name)
+        from review_integrity import record_fit
+
+        record_fit(run)
+        print("계산 초안 생성. 전 프레임 대조 후 audit으로 검수 상태를 확인하세요.")
 
 
 def main():
@@ -347,7 +414,15 @@ def main():
     review.add_argument("--from-frame", type=int, required=True)
     review.add_argument("--count", type=int, default=4)
     solve = sub.add_parser("fit")
-    for p in (init, nxt, solve, review):
+    audit = sub.add_parser(
+        "audit", help="현재 산출물에 대한 판독과 동작 대조 상태 확인"
+    )
+    audit.add_argument(
+        "--require-reviewed",
+        action="store_true",
+        help="검수가 완료되지 않으면 오류로 종료",
+    )
+    for p in (init, nxt, solve, review, audit):
         p.add_argument("--run", type=Path, default=Path("runs/current"))
     sub.add_parser("joints")
     args = parser.parse_args()
@@ -366,6 +441,13 @@ def main():
             next_frames(
                 job, args.run, args.count, args.from_frame, args.cmd == "review"
             )
+        elif args.cmd == "audit":
+            from review_integrity import audit
+
+            report = audit(args.run)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            if args.require_reviewed and report["state"] != "reviewed":
+                raise SystemExit(1)
         else:
             if checksum(Path(job["video"])) != job["sha256"]:
                 raise ValueError("처음 판독한 원본과 영상 내용이 다릅니다.")
