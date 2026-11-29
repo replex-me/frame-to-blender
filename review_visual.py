@@ -102,6 +102,47 @@ def crosshair(image, point, color, label, occupied):
     )
 
 
+def interaction_view(output, frame, page, image, projected, ids):
+    """Keep the unmarked source and both bodies in exactly the same crop."""
+    overlay = image.copy()
+    all_points = []
+    colors = ((40, 200, 255), (255, 200, 40), (80, 230, 100), (220, 130, 255))
+    for who, marks in page["actors"].items():
+        if int(who) not in ids:
+            continue
+        slot = ids.index(int(who))
+        points = projected[slot]
+        all_points.extend(points)
+        all_points.extend(np.asarray(value[:2]) for value in marks.values())
+        for child, parent in enumerate(A.PARENT):
+            if parent < 0 or not np.isfinite(points[[child, parent]]).all():
+                continue
+            a, b = np.rint(np.clip(points[[child, parent]], -100000, 100000)).astype(
+                int
+            )
+            cv2.line(overlay, a, b, colors[slot % len(colors)], 2, cv2.LINE_AA)
+    for link in page.get("links", []):
+        if "hands" in link and "touch_xy" in link:
+            pixel = np.asarray(link["touch_xy"])
+            if pixel.shape == (2,) and np.isfinite(pixel).all():
+                all_points.append(pixel)
+                cv2.drawMarker(
+                    overlay,
+                    tuple(np.rint(pixel).astype(int)),
+                    (255, 255, 255),
+                    cv2.MARKER_CROSS,
+                    15,
+                    2,
+                )
+    h, w = image.shape[:2]
+    x0, y0, x1, y1 = crop_bounds(all_points, [], np.array([w, h]))
+    panel = np.vstack([view[y0:y1, x0:x1] for view in (image, overlay)])
+    path = output / f"{frame:08}-interaction.jpg"
+    if not cv2.imwrite(str(path), panel):
+        raise OSError(f"인물 관계 비교 이미지 저장 실패: {path}")
+    return path
+
+
 def make_details(run, frame, page, data, image, part):
     output = Path(run) / "comparisons" / "details"
     output.mkdir(parents=True, exist_ok=True)
@@ -214,4 +255,10 @@ def make_details(run, frame, page, data, image, part):
         if not cv2.imwrite(str(path), np.vstack((header, np.hstack(panels)))):
             raise OSError(f"확대 비교 이미지 저장 실패: {path}")
         paths.append(path)
+    if part == "full" and len(page["actors"]) > 1:
+        paths.append(
+            interaction_view(
+                output, frame, page, image, data["projected_px"][frame], ids
+            )
+        )
     return paths

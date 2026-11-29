@@ -130,7 +130,7 @@ def next_frames(job, run, count, start, comparison=False, part="full"):
         # requested range. The comparison movie has a constant, rational frame rate.
         lo = max(0, selected[0] - 1)
         hi = min(job["frames"], selected[-1] + 2)
-        clip = cache / f"{lo:08}-{hi-1:08}.mp4"
+        clip = cache / f"{lo:08}-{hi - 1:08}.mp4"
         subprocess.run(
             [
                 "ffmpeg",
@@ -161,6 +161,33 @@ def pagefile(run, i):
     return run / "pages" / f"{i:08}.json"
 
 
+def validate_shin_observations(row, size, path):
+    """Validate a named shoe and its visible shin in source image coordinates."""
+    seen = set()
+    for line in row.get("shoe_limb_centerlines", ()):
+        who, track = line.get("actor"), line.get("track")
+        points = np.asarray(line.get("xy"), dtype=float)
+        sigma = line.get("sigma_px")
+        if not (
+            type(who) is int
+            and str(who) in row["actors"]
+            and isinstance(track, str)
+            and track.strip()
+            and (who, track) not in seen
+            and points.shape == (2, 2)
+            and np.all(points >= 0)
+            and np.all(points < size)
+            and np.any(points[0] != points[1])
+            and type(sigma) in (float, int)
+            and np.isfinite(sigma)
+            and sigma > 0
+        ):
+            raise ValueError(
+                f"구두와 연결한 정강이의 인물·구두 이름·선·판독 오차를 확인하세요: {path}"
+            )
+        seen.add((who, track))
+
+
 def observations(job, run):
     pages = {}
     for path in sorted((run / "pages").glob("*.json")):
@@ -184,6 +211,7 @@ def observations(job, run):
                     and state in ("visible", "contour")
                 ):
                     raise ValueError(f"잘못된 관측: {path}, {joint}")
+        validate_shin_observations(row, job["size"], path)
         upright = row.get("torso_upright", {})
         if not isinstance(upright, dict) or any(
             who not in row["actors"] or value is not True
@@ -359,10 +387,12 @@ def fit(job, run):
     from articulated_tracks import fit_articulated_tracks
     from leg_continuity import reconcile_legs
     from lower_body import correct_lower_body
-    from motion_audit import save_audit
-    from export_blender import build as export
 
     pages, direct = observations(job, run)
+    from final_observations import prepare_observations
+
+    source_pages = pages
+    pages, conflicts = prepare_observations(source_pages)
     ids = sorted({int(who) for row in pages for who in row["actors"]})
     if not ids or ids != list(range(len(ids))):
         raise ValueError(
@@ -404,22 +434,33 @@ def fit(job, run):
         from shoe_tracks import fit_shoe_tracks, trace_shoes
 
         data = fit_shoe_tracks(data, trace_shoes(job["video"], pages), pages)
-        save_audit(tmp, data, pages)
-        np.savez_compressed(tmp / "motion.npz", **data)
-        export(tmp / "motion.npz", tmp / "motion.blend")
-        preview(job, data, tmp / "comparison.mp4")
-        for name in (
-            "motion.npz",
-            "comparison.mp4",
-            "motion.blend",
-            "motion-audit.json",
-            "motion-audit.npz",
-        ):
-            (tmp / name).replace(run / name)
-        from review_integrity import record_fit
+        from final_observations import fit_final_observations
 
-        record_fit(run)
-        print("계산 초안 생성. 전 프레임 대조 후 audit으로 검수 상태를 확인하세요.")
+        data = fit_final_observations(data, pages, source_pages)
+        data["conflicting_hand_links"] = conflicts
+        save_result(job, run, tmp, data, source_pages)
+
+
+def save_result(job, run, tmp, data, pages):
+    from motion_audit import save_audit
+    from export_blender import build as export
+
+    save_audit(tmp, data, pages)
+    np.savez_compressed(tmp / "motion.npz", **data)
+    export(tmp / "motion.npz", tmp / "motion.blend")
+    preview(job, data, tmp / "comparison.mp4")
+    for name in (
+        "motion.npz",
+        "comparison.mp4",
+        "motion.blend",
+        "motion-audit.json",
+        "motion-audit.npz",
+    ):
+        (tmp / name).replace(run / name)
+    from review_integrity import record_fit
+
+    record_fit(run)
+    print("계산 초안 생성. 전 프레임 대조 후 audit으로 검수 상태를 확인하세요.")
 
 
 def main():
@@ -438,6 +479,10 @@ def main():
 
     review.add_argument("--part", choices=PARTS, default="full")
     solve = sub.add_parser("fit")
+    resume = sub.add_parser(
+        "reconcile", help="기존 모형의 카메라와 뼈대를 유지해 전신 관측을 다시 적용"
+    )
+    resume.add_argument("--base-motion", type=Path, required=True)
     audit = sub.add_parser(
         "audit", help="현재 산출물에 대한 판독과 동작 대조 상태 확인"
     )
@@ -446,7 +491,7 @@ def main():
         action="store_true",
         help="검수가 완료되지 않으면 오류로 종료",
     )
-    for p in (init, nxt, solve, review, audit):
+    for p in (init, nxt, solve, resume, review, audit):
         p.add_argument("--run", type=Path, default=Path("runs/current"))
     sub.add_parser("joints")
     args = parser.parse_args()
@@ -480,7 +525,12 @@ def main():
         else:
             if checksum(Path(job["video"])) != job["sha256"]:
                 raise ValueError("처음 판독한 원본과 영상 내용이 다릅니다.")
-            fit(job, args.run)
+            if args.cmd == "reconcile":
+                from resume_posture import reconcile_existing
+
+                reconcile_existing(job, args.run, args.base_motion)
+            else:
+                fit(job, args.run)
 
 
 if __name__ == "__main__":

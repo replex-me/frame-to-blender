@@ -33,3 +33,21 @@ class ReviewVisualTests(unittest.TestCase):
             self.assertEqual(len(paths), 2)
             self.assertTrue(all(cv2.imread(str(path)) is not None for path in paths))
             np.testing.assert_array_equal(original, snapshot)
+
+    def test_full_review_shows_unmarked_people_above_registered_overlay(self):
+        image = np.full((90, 120, 3), 60, np.uint8)
+        points = np.full((1, 2, 42, 2), np.nan)
+        points[0, 0, [0, 1]] = [[30, 35], [35, 55]]
+        points[0, 1, [0, 1]] = [[80, 35], [85, 55]]
+        page = {
+            "actors": {"0": {}, "1": {}},
+            "links": [{"hands": [[0, 28], [1, 35]], "touch_xy": [54, 42]}],
+        }
+        data = {"actor_ids": np.array([0, 1]), "projected_px": points}
+        with tempfile.TemporaryDirectory() as directory:
+            paths = make_details(Path(directory), 0, page, data, image, "full")
+            self.assertEqual(len(paths), 3)
+            top, bottom = np.vsplit(cv2.imread(str(paths[-1])), 2)
+            self.assertLess(np.abs(top.astype(float) - 60).mean(), 1)
+            self.assertGreater(np.abs(top.astype(float) - bottom).max(), 100)
+            self.assertTrue(np.all(image == 60))

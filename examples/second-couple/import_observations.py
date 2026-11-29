@@ -36,6 +36,9 @@ def main():
                     raise ValueError(f'영상 정보가 관측자료와 다릅니다: {key}')
             if mismatch(header['fingerprints'], fingerprint(args.video, header['fingerprint_frames'])):
                 raise ValueError('대표 프레임이 관측자료의 원본 구간과 다릅니다.')
+            if header.get('source_sha256'):
+                job['observation_source_sha256'] = header['source_sha256']
+                dance.write(scratch / 'job.json', job)
             for expected in range(job['frames']):
                 line = stream.readline()
                 if not line:

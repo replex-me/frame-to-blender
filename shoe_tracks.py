@@ -501,4 +501,7 @@ def fit_shoe_tracks(data, tracks, pages=None):
 
     result = correct_support_sequence(result, tracks, pages, labels)
     result = fit_leg_sequences(result, tracks, pages, labels)
-    return pin_grounded_sequence(result, tracks, pages, labels)
+    result = pin_grounded_sequence(result, tracks, pages, labels)
+    from shoe_association import record_track_assignments
+
+    return record_track_assignments(result, tracks, pages, labels)

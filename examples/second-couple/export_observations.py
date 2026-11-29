@@ -18,6 +18,7 @@ def main():
     header = {key: job[key] for key in ("fps", "frames", "size", "stride")}
     header.update(
         format="frame-to-blender-observations-v1",
+        source_sha256=job.get("observation_source_sha256", job["sha256"]),
         fingerprint_frames=indices,
         fingerprints=fingerprint(job["video"], indices),
     )

@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 
 import anatomy as A
+from posture_audit import SEGMENTS, centerline_audit, posture_audit, shoe_axis_audit
 
 
 def spans(mask):
@@ -209,7 +210,12 @@ def audit(data, pages):
             & (model_dx != 0)
         )
         order_disagreement[:, :, n][known] = source_dx[known] * model_dx[known] < 0
+    directions, direction_index, hand_contacts = posture_audit(
+        projected, observed, observed_mask & (origin == 1), actor_ids, frames, pages
+    )
     table = dict(
+        segment_joints=np.asarray(SEGMENTS),
+        segment_direction_error_deg=directions,
         frame=frames,
         actor_ids=actor_ids,
         observed=observed_mask,
@@ -334,6 +340,16 @@ def audit(data, pages):
         "source_flow_available": bool(np.isfinite(flow).all(axis=-1).any()),
         "source_review_priority": candidates,
         "contact_reach_geometry": contact_geometry,
+        "segment_direction": direction_index,
+        "limb_centerline_projection": centerline_audit(
+            projected, actor_ids, frames, pages
+        ),
+        "hand_contact_projection": hand_contacts,
+        "shoe_axis_projection": shoe_axis_audit(projected, actor_ids, frames, pages),
+        "conflicting_hand_links": [
+            {"frame": int(frames[frame]), "link_index": int(link_index)}
+            for frame, link_index in data.get("conflicting_hand_links", [])
+        ],
         "shoe_ground_conflicts": [
             {
                 "frame": int(frames[i]),
