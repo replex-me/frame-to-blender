@@ -61,6 +61,18 @@ class MotionAuditTests(unittest.TestCase):
             },
         )
 
+    def test_depth_reversal_with_no_screen_motion(self):
+        data = self.data(4)
+        data["xyz"][1, 0, 3, 1] = 0.1
+        table, _ = audit(data, [{}] * 4)
+        self.assertEqual(table["acceleration_px"][2, 0, 3], 0.0)
+        self.assertAlmostEqual(
+            table["acceleration_m_s2"][2, 0, 3], 0.2 * data["fps"] ** 2
+        )
+        data["cuts"] = np.array([0, 2])
+        table, _ = audit(data, [{}] * 4)
+        self.assertTrue(np.isnan(table["acceleration_m_s2"][2:, 0, 3]).all())
+
     def test_old_data_and_missing_flow_remain_unknown(self):
         data = self.data(3)
         table, report = audit(data, [{} for _ in range(3)])

@@ -85,7 +85,9 @@ class ReviewIntegrityTests(unittest.TestCase):
             put(run / "job.json", {"frames": 1})
             put(
                 run / "pages" / "00000000.json",
-                {"frame": 0, "actors": {"0": {"2": [5, 6, "contour"]}}},
+                {"frame": 0, "actors": {"0": {"2": [5, 6, "contour"]}},
+                 "shoe_tracks": [{"actor": 0, "track": "shoe-a", "feature": "tip", "xy": [3, 4]}],
+                 "future_observation": {"visible": True}},
             )
             for name in ARTIFACTS:
                 (run / name).write_bytes(name.encode())
@@ -98,6 +100,8 @@ class ReviewIntegrityTests(unittest.TestCase):
             self.assertEqual(
                 record["source_observations"]["actors"]["0"]["2"], [5, 6, "contour"]
             )
+            self.assertEqual(record["source_observations"]["shoe_tracks"][0]["xy"], [3, 4])
+            self.assertTrue(record["source_observations"]["future_observation"]["visible"])
             self.assertEqual(audit(run)["invalid_frames"], [0])
             form.write_text("수정한 검수")
             prepare_review(run, 0)

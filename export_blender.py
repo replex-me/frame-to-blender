@@ -192,7 +192,7 @@ def build_mesh(name, rig, color, skin=False):
     return obj
 
 
-def add_rig(slot, xyz, span, name=None, skin=False):
+def add_rig(slot, xyz, span, name=None, skin=False, frame_keys=False):
     active = span >= 0
     times = np.flatnonzero(active)
     title = f"무용수 {slot+1:02d}" + (" · " + name if name else "")
@@ -248,8 +248,13 @@ def add_rig(slot, xyz, span, name=None, skin=False):
     absolute = {0: mats[0]}
     loc = mats[0].inv().apply(data[:, 0] - A.REST[0])
 
+    def key_indices(values, eps):
+        if frame_keys:
+            return np.arange(len(values))
+        return np.concatenate([r[corners(values[r], eps)] for r in runs])
+
     def write_series(path, values, eps):
-        keys = np.concatenate([r[corners(values[r], eps)] for r in runs])
+        keys = key_indices(values, eps)
         for i in range(values.shape[1]):
             linear_keys(action, path, i, times[keys] + 1, values[keys, i])
 
@@ -274,7 +279,7 @@ def add_rig(slot, xyz, span, name=None, skin=False):
         write_series(pb.path_from_id("rotation_quaternion"), coeff, 0.0018)
         sy = np.maximum(0.00001, length / np.linalg.norm(rest))[:, None]
         if np.max(abs(sy - 1)) > 0.0001:
-            keys = np.concatenate([r[corners(sy[r], 0.002)] for r in runs])
+            keys = key_indices(sy, 0.002)
             linear_keys(
                 action, pb.path_from_id("scale"), 1, times[keys] + 1, sy[keys, 0]
             )
@@ -347,6 +352,7 @@ def build(data, out, video=None):
                 span[:, i],
                 str(d["actor_names"][i]) if "actor_names" in d else None,
                 "surface_contacts" in d or "source_frame" in d,
+                "direct_frame" in d and bool(np.all(d["direct_frame"])),
             )
     if "camera_axes" in d:
         source_camera(scene, d, out, video)

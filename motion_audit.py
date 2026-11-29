@@ -78,6 +78,12 @@ def audit(data, pages):
     acceleration[2:] = np.where(
         valid_acc, np.linalg.norm(np.diff(projected, n=2, axis=0), axis=-1), np.nan
     )
+    world_acceleration = np.full_like(motion, np.nan)
+    world_acceleration[2:] = np.where(
+        valid_acc,
+        np.linalg.norm(np.diff(xyz, n=2, axis=0), axis=-1) * float(data["fps"]) ** 2,
+        np.nan,
+    )
     # Flow is image-motion evidence, not a joint annotation. Compare vectors,
     # so equally fast movement in opposite directions is still visible.
     flow = np.asarray(
@@ -217,6 +223,7 @@ def audit(data, pages):
         observed_displacement_px=source_motion,
         excess_displacement_px=excess,
         acceleration_px=acceleration,
+        acceleration_m_s2=world_acceleration,
         reprojection_error_px=error,
         displacement_m=world_motion,
         floor_contact=contact,
@@ -262,6 +269,7 @@ def audit(data, pages):
                 "unobserved_spans": gaps,
             }
             for name in (
+                "acceleration_m_s2",
                 "displacement_px",
                 "observed_displacement_px",
                 "observed_flow_difference_px",
@@ -326,6 +334,21 @@ def audit(data, pages):
         "source_flow_available": bool(np.isfinite(flow).all(axis=-1).any()),
         "source_review_priority": candidates,
         "contact_reach_geometry": contact_geometry,
+        "shoe_ground_conflicts": [
+            {
+                "frame": int(frames[i]),
+                "actor": int(actor_ids[a]),
+                "side": ("left", "right")[side],
+                "reason": (
+                    "ray_outside_reach"
+                    if data["ground_pin_conflict"][i, a, side] == 1
+                    else "incompatible_shoe_features"
+                ),
+            }
+            for i, a, side in np.argwhere(
+                data.get("ground_pin_conflict", np.zeros((count, actors, 2), bool))
+            )
+        ],
         "contact_reach_interpretation": (
             "접지 관측과 현재 카메라·바닥·골반·다리 길이·구두 방향을 동시에 고정한 조건의 "
             "도달 거리입니다. 초과가 있으면 이 조건 중 하나 이상이 맞지 않음을 뜻하며 "

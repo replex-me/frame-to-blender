@@ -357,6 +357,7 @@ def fit(job, run):
     from screenfit import refine_pixels
     from source_flow import image_motion
     from articulated_tracks import fit_articulated_tracks
+    from leg_continuity import reconcile_legs
     from lower_body import correct_lower_body
     from motion_audit import save_audit
     from export_blender import build as export
@@ -399,6 +400,10 @@ def fit(job, run):
         data["landmark_origin"] = origin
         data["source_flow_px"] = image_motion(job["video"], data)
         data = fit_articulated_tracks(data, pages)
+        data = reconcile_legs(data, pages)
+        from shoe_tracks import fit_shoe_tracks, trace_shoes
+
+        data = fit_shoe_tracks(data, trace_shoes(job["video"], pages), pages)
         save_audit(tmp, data, pages)
         np.savez_compressed(tmp / "motion.npz", **data)
         export(tmp / "motion.npz", tmp / "motion.blend")

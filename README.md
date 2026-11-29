@@ -2,7 +2,13 @@
 
 영상을 개발 환경의 에이전트에게 건네면, 에이전트가 원본 프레임을 열어 춤추는 사람과 보이는 관절을 짚습니다. 로컬 프로그램이 그 관측에 전신 모형을 맞추고 블렌더에서 편집할 수 있는 인물별 뼈대와 비교 영상을 만듭니다. 비교 영상의 위쪽은 원본, 아래쪽은 같은 시각과 시점의 모형입니다.
 
-## 연속 동작을 보정한 둘째 팀 예비판
+## 둘째 팀의 구두와 무릎을 다시 맞춘 예비판
+
+원본에서 같은 검은 구두를 계속 따라가며 발을 들어 돌리는 순간과 바닥을 지지하는 순간을 구분했습니다. 같은 구두의 표식이 장마다 다른 쪽 다리로 넘어가던 구간을 다시 판독했습니다. 아래 영상에는 모형만 담았습니다. 같은 원본과의 위아래 비교 영상은 예시 안내에 따라 로컬에서 만들 수 있습니다.
+
+[전체 모형 영상](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-stance-preview/second-couple.mp4) · [블렌더 편집 파일](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-stance-preview/second-couple.blend) · [관측자료와 검증 결과](https://github.com/replex-me/frame-to-blender/releases/tag/second-couple-stance-preview)
+
+## 이전 연속 동작 예비판
 
 [전체 모형 영상](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-continuity-preview/second-couple.mp4) · [블렌더 편집 파일](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-continuity-preview/second-couple.blend) · [검증 범위와 남은 차이](https://github.com/replex-me/frame-to-blender/releases/tag/second-couple-continuity-preview)
 
@@ -73,3 +79,5 @@ ffmpeg -i input.mp4 -vf fps=30 -c:v libx264 -c:a aac constant.mp4
 계산은 사람별로 같은 장면에 있는 연속 프레임을 묶습니다. 고관절과 어깨에서 시작해 무릎·발목 또는 팔꿈치·손목을 함께 맞추고, 구두와 손바닥에 표시한 점도 사용합니다. 프로그램은 원본의 작은 무늬를 앞뒤로 추적해 양방향으로 일치하는 화면 이동량을 얻습니다. 관절 표시와 화면 이동이 충돌하면 원본을 다시 볼 수 있도록 두 근거를 보존합니다. 가려져서 무늬를 추적하지 못한 곳에서는 앞뒤 관측과 뼈 길이, 접촉 및 윤곽을 이용해 자세를 추정합니다.
 
 검수할 때는 한 사람의 같은 쪽 고관절에서 무릎·발목·뒤꿈치·앞꿈치까지 따라가세요. 반대쪽 다리와 상대 무용수도 구분하세요. 가려지기 전 지지하던 발, 가려진 사이에 남은 윤곽, 다시 나타날 때의 위치와 굽힘 방향이 하나의 스텝으로 이어지는지 확인합니다. 팔과 몸통도 같은 방식으로 확인합니다. 비교 명령은 요청 구간의 상하 비교 이미지와 앞뒤 한 장을 포함한 정상 속도 영상을 함께 출력합니다. 발이 바닥에 보이는데 모형 구두가 다른 위치에 놓이면 진단 자료에서 그 접점까지 다리가 실제로 닿을 수 있는지도 확인하세요. 계산에는 현재의 카메라, 고관절 위치와 구두 방향이 사용됩니다. 움직임의 방향이나 좌우가 원본에서 구분되지 않으면 검수 기록에 해당 장과 판단 근거를 남깁니다. [전체 작업 절차](AGENTS.md)
+
+구두가 교차하거나 가려졌다 나타날 때는 실제 보이는 구두 특징점을 같은 이름으로 기록해 한 발의 연속된 움직임을 계산에 반영할 수 있습니다. 구두가 든 순간과 접지한 순간을 구분하며, 가려진 위치를 관측한 것으로 기록하지 않습니다. 검수 양식에는 구두 기록을 포함해 그 프레임의 입력이 보존됩니다. 정확한 기록 형식과 원본 대조 방법은 [작업 안내](AGENTS.md#다리가-꼬이거나-골반이-낮아-보일-때)에 있습니다.
