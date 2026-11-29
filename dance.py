@@ -82,7 +82,7 @@ def needed(job):
     return sorted(set(range(0, job["frames"], job["stride"])) | {job["frames"] - 1})
 
 
-def next_frames(job, run, count, start, comparison=False):
+def next_frames(job, run, count, start, comparison=False, part="full"):
     indices = needed(job) if start is None else range(start, job["frames"])
     selected = [
         i for i in indices if start is not None or not pagefile(run, i).exists()
@@ -92,6 +92,9 @@ def next_frames(job, run, count, start, comparison=False):
 
         all_pages = read_pages(run, job["frames"])
         boundaries = observation_boundaries(all_pages)
+        with np.load(run / "motion.npz") as fitted:
+            detail_data = {key: fitted[key] for key in ("actor_ids", "projected_px")}
+        source_cap = cv2.VideoCapture(job["video"])
     cap = cv2.VideoCapture(str(run / "comparison.mp4") if comparison else job["video"])
     cache = run / ("comparisons" if comparison else "views")
     cache.mkdir(exist_ok=True)
@@ -108,7 +111,20 @@ def next_frames(job, run, count, start, comparison=False):
             form = prepare_review(run, i, all_pages, boundaries)
             if form:
                 print(form)
+            if all_pages[i] is not None:
+                from review_visual import make_details
+
+                source_cap.set(cv2.CAP_PROP_POS_FRAMES, i)
+                source_ok, source_image = source_cap.read()
+                if not source_ok:
+                    raise OSError(f"원본 프레임 {i} 추출 실패")
+                for detail in make_details(
+                    run, i, all_pages[i], detail_data, source_image, part
+                ):
+                    print(detail)
     cap.release()
+    if comparison:
+        source_cap.release()
     if comparison and selected:
         # Include neighboring images for the transition into and out of the
         # requested range. The comparison movie has a constant, rational frame rate.
@@ -413,6 +429,9 @@ def main():
     review = sub.add_parser("review")
     review.add_argument("--from-frame", type=int, required=True)
     review.add_argument("--count", type=int, default=4)
+    from review_visual import PARTS
+
+    review.add_argument("--part", choices=PARTS, default="full")
     solve = sub.add_parser("fit")
     audit = sub.add_parser(
         "audit", help="현재 산출물에 대한 판독과 동작 대조 상태 확인"
@@ -439,7 +458,12 @@ def main():
             ):
                 parser.error("요청한 프레임 범위를 확인하세요.")
             next_frames(
-                job, args.run, args.count, args.from_frame, args.cmd == "review"
+                job,
+                args.run,
+                args.count,
+                args.from_frame,
+                args.cmd == "review",
+                args.part if args.cmd == "review" else "full",
             )
         elif args.cmd == "audit":
             from review_integrity import audit

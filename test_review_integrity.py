@@ -42,7 +42,7 @@ class ReviewIntegrityTests(unittest.TestCase):
             chains = {
                 chain: {
                     "state": "start" if i == 0 else "consistent",
-                    "basis": "前後の姿勢",
+                    "basis": "앞뒤 장의 자세",
                 }
                 for chain in CHAINS
             }

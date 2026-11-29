@@ -128,6 +128,14 @@ def prepare_review(run, frame, pages=None, boundaries=None):
             "occlusions",
             "floor_contacts",
             "limb_centerlines",
+            "limb_contours",
+            "visible_limbs",
+            "landmark_bounds",
+            "toe_outlines",
+            "floor_surfaces",
+            "machine_proposals",
+            "interpolated_landmarks",
+            "tracked_and_reviewed",
             "links",
         )
         if key in page
