@@ -2,6 +2,14 @@
 
 영상을 개발 환경의 에이전트에게 건네면, 에이전트가 원본 프레임을 열어 춤추는 사람과 보이는 관절을 짚습니다. 로컬 프로그램이 그 관측에 전신 모형을 맞추고 블렌더에서 편집할 수 있는 인물별 뼈대와 비교 영상을 만듭니다. 비교 영상의 위쪽은 원본, 아래쪽은 같은 시각과 시점의 모형입니다.
 
+## 실제 공연 예시
+
+두 번째 팀의 등장에서 암전까지 1분 59.9초, 2,875프레임을 담았습니다. 두 사람의 모형 영상을 끝까지 보거나, 블렌더 파일을 내려받아 각 사람의 자세를 한 프레임씩 살펴볼 수 있습니다.
+
+[![공연 중 세 장면의 전신 모형](examples/second-couple/poses.jpg)](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-example/second-couple.mp4)
+
+[공연 전체 모형 영상](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-example/second-couple.mp4) · [편집 가능한 블렌더 파일](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-example/second-couple.blend) · [원본의 해당 장면](https://www.youtube.com/watch?v=1y5dVVf9RDM&t=103s) · [원본과 모형의 상하 비교 영상 만들기](examples/second-couple/README.md)
+
 ## 내 영상으로 시작하기
 
 이 저장소를 내려받아 개발 환경에서 폴더로 엽니다. **로컬 이미지를 볼 수 있고, 터미널을 실행하고, 파일을 쓸 수 있는 에이전트**에게 다음처럼 요청하세요.

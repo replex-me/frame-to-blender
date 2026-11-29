@@ -270,6 +270,8 @@ def preview(job, data, output):
 def fit(job, run):
     from direct_frame_pose import build
     from refine_direct_depth import refine
+    from trajectories import reconcile
+    from screenfit import refine_pixels
     from export_blender import build as export
 
     pages, direct = observations(job, run)
@@ -288,11 +290,25 @@ def fit(job, run):
             tmp / "seed.npz", tmp / "pages.json", tmp / "first.npz", video=job["video"]
         )
         with np.load(tmp / "first.npz") as initial:
-            data = refine(notes, dict(initial))
+            data = refine_pixels(refine(notes, reconcile(dict(initial), pages)), pages)
         sampled = np.isin(np.arange(len(pages)), direct)
         data["direct_frame"] = sampled
         data["status"][~sampled] = 0
         data["observed_px"][~sampled] = np.nan
+        # 0 = unavailable, 1 = independently marked, 2 = image-tracked,
+        # 3 = detector proposal, 4 = interpolated. Status records visibility.
+        origin = np.where(data["status"] > 0, 1, 0).astype(np.uint8)
+        for i, page in enumerate(pages):
+            for field, value in (
+                ("machine_proposals", 3),
+                ("tracked_and_reviewed", 2),
+                ("interpolated_landmarks", 4),
+            ):
+                for who, joints in page.get(field, {}).items():
+                    a = int(who)
+                    keep = [j for j in joints if data["status"][i, a, j]]
+                    origin[i, a, keep] = value
+        data["landmark_origin"] = origin
         np.savez_compressed(tmp / "motion.npz", **data)
         export(tmp / "motion.npz", tmp / "motion.blend")
         preview(job, data, tmp / "comparison.mp4")

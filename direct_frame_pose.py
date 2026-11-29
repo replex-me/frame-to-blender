@@ -554,8 +554,8 @@ def pose_objective(
     toe_outlines=(),
 ):
     ids = np.flatnonzero(statuses)
-    if not len(ids):
-        raise ValueError("현재 장에서 직접 확인한 관측이 없습니다.")
+    if not len(ids) and previous is None and not (occlusions or landmark_bounds):
+        raise ValueError("처음 보이는 자세에는 관측점 또는 가림 영역이 필요합니다.")
     visible_error, contour_error = VISIBLE_ERROR_PX, CONTOUR_ERROR_PX
     scale = np.where(statuses[ids] == 1, visible_error, contour_error)
     ears = [j for j in A.EARS if statuses[j] and statuses[A.NOSE]]
