@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+runs/
+*.blend*
+*.mp4
+*.npz
+.DS_Store
