@@ -2,6 +2,12 @@
 
 영상을 개발 환경의 에이전트에게 건네면, 에이전트가 원본 프레임을 열어 춤추는 사람과 보이는 관절을 짚습니다. 로컬 프로그램이 그 관측에 전신 모형을 맞추고 블렌더에서 편집할 수 있는 인물별 뼈대와 비교 영상을 만듭니다. 비교 영상의 위쪽은 원본, 아래쪽은 같은 시각과 시점의 모형입니다.
 
+## 연속 동작을 보정한 둘째 팀 예비판
+
+[전체 모형 영상](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-continuity-preview/second-couple.mp4) · [블렌더 편집 파일](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-continuity-preview/second-couple.blend) · [검증 범위와 남은 차이](https://github.com/replex-me/frame-to-blender/releases/tag/second-couple-continuity-preview)
+
+약 4.2초에 갑자기 벌어지던 무릎을 원본의 앞뒤 움직임과 대조해 다시 계산했습니다. 약 26초의 접지와 일부 교차걸음에는 차이가 남았습니다. 아래 기존 판과 새 예비판 모두 공연 전체를 담고 있습니다.
+
 ## 원본을 프레임별로 읽은 공연 예시
 
 두 번째 팀이 등장하는 순간부터 암전까지 약 2분, 2,875장의 원본을 읽고 두 사람의 전신 모형을 맞춘 기존 초안입니다. 초반에 무릎이 갑자기 꺾이는 등 원본과 다른 동작이 남아 있습니다. 모든 관절의 앞뒤 움직임을 빠짐없이 검수한 결과는 아닙니다. 내보낸 블렌더 파일에는 각 사람의 뼈대와 카메라가 들어 있습니다. 원본에서 가려진 관절과 카메라 방향의 깊이는 계산으로 추정했습니다.

@@ -1,5 +1,7 @@
 # 두 번째 팀 공연 재현하기
 
+연속 동작 보정 예비판을 재현할 때는 [새 관측자료](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-continuity-preview/observations.jsonl.gz)를 받으세요. 아래의 원본 구간과 가져오기 명령은 같습니다. [예비판의 검증 결과](https://github.com/replex-me/frame-to-blender/releases/tag/second-couple-continuity-preview)
+
 [지정된 결승 영상](https://www.youtube.com/watch?v=1y5dVVf9RDM&t=103s)에서 두 번째 팀의 공연을 2,875장으로 잘라, 두 사람의 보이는 자세를 프레임마다 읽었습니다. 관측자료에는 직접 보이는 점과 옷·몸의 윤곽에서 읽은 점 94,882개가 들어 있습니다. 영상과 음원은 관측자료에 포함되어 있지 않습니다. 재현하려면 원본 영상을 직접 준비하고 관측자료를 내려받으세요. [관측자료 내려받기](https://github.com/replex-me/frame-to-blender/releases/download/second-couple-direct/observations.jsonl.gz)
 
 원본의 0부터 세는 2467~5341번 프레임을 사용합니다. 해당 클립은 2875장, 1920 × 1080, 초당 24000/1001장입니다. 원본이 그 규격과 프레임 순서를 유지한 경우 아래 명령으로 클립을 만들 수 있습니다. 사용 권한이 있는 파일을 입력하세요.
